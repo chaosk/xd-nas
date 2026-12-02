@@ -1,6 +1,6 @@
 services:
   garage:
-    image: dxflrs/garage:v2.3.0
+    image: dxflrs/garage:v2.6.0
     container_name: garage
     restart: unless-stopped
     command: ["/garage", "server", "--single-node"]
@@ -31,39 +31,12 @@ services:
       - "traefik.http.routers.garage-admin.tls=true"
       - "traefik.http.routers.garage-admin.service=garage-admin"
       - "traefik.http.services.garage-admin.loadbalancer.server.port=3903"
-  webui:
-    image: khairul169/garage-webui:1.1.0
-    container_name: garage-webui
-    restart: unless-stopped
-    depends_on:
-      - garage
-    env_file:
-      - /defaults.env
-    environment:
-      API_BASE_URL: http://garage:3903
-      API_ADMIN_KEY: ${GARAGE_ADMIN_TOKEN}
-      S3_ENDPOINT_URL: http://garage:3900
-      S3_REGION: garage
-    networks:
-      traefik: {}
-    configs:
-      - source: garage_toml
-        target: /etc/garage.toml
-    healthcheck:
-      test: ["CMD", "curl", "--fail", "http://127.0.0.1:3909/"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-    labels:
-      - "traefik.enable=true"
-      - "traefik.docker.network=traefik"
-      - "traefik.http.routers.garage-webui.entrypoints=websecure"
-      - "traefik.http.routers.garage-webui.rule=Host(`garage.${DOMAIN_NAME}`)"
-      - "traefik.http.routers.garage-webui.tls=true"
-      - "traefik.http.routers.garage-webui.middlewares=chain-forwardauth@docker"
-      - "traefik.http.routers.garage-webui.service=garage-webui"
-      - "traefik.http.services.garage-webui.loadbalancer.server.port=3909"
+      # Built-in web admin UI (Garage >= 2.6) is served by the admin API at /ui/; log in with an admin token.
+      - "traefik.http.routers.garage-ui.entrypoints=websecure"
+      - "traefik.http.routers.garage-ui.rule=Host(`garage.${DOMAIN_NAME}`)"
+      - "traefik.http.routers.garage-ui.tls=true"
+      - "traefik.http.routers.garage-ui.middlewares=chain-forwardauth@docker"
+      - "traefik.http.routers.garage-ui.service=garage-admin"
 configs:
   garage_toml:
     content: |
@@ -81,6 +54,9 @@ configs:
       s3_region = "garage"
       api_bind_addr = "[::]:3900"
       root_domain = ".s3.nas.net.ecksd.ee"
+      # Only s3.<domain> is routed and certified, so advertise path-style URLs.
+      public_endpoint = "https://s3.nas.net.ecksd.ee"
+      public_endpoint_path_style = true
 
       [admin]
       api_bind_addr = "[::]:3903"
